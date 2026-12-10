@@ -19,5 +19,5 @@ COPY medical-deploy/web/proxy-common.inc  /etc/nginx/conf.d/proxy-common.inc
 RUN chown -R 101:101 /usr/share/nginx/html && chmod -R a+rX /usr/share/nginx/html
 USER 101
 
-EXPOSE 8765 36967
-HEALTHCHECK --interval=15s --timeout=3s --retries=3 CMD wget -qO- http://127.0.0.1:8765/ >/dev/null && wget -qO- http://127.0.0.1:36967/ >/dev/null || exit 1
+EXPOSE 8080 8765 36967
+HEALTHCHECK --interval=15s --timeout=3s --retries=3 CMD wget -qO- http://127.0.0.1:8080/patient/ >/dev/null && wget -qO- http://127.0.0.1:8080/doctor/ >/dev/null && wget -qO- http://127.0.0.1:8765/ >/dev/null && wget -qO- http://127.0.0.1:36967/ >/dev/null || exit 1

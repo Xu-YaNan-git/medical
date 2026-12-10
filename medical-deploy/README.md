@@ -39,6 +39,40 @@ cd medical-deploy
 
 **浏览器只经过 web**：UI 镜像内 `config.js` 为 `window.APP_CONFIG = { patientApiBase: '/patient-api', doctorApiBase: '/doctor-api' }`，由 nginx 同源反代到 `patient-api:8001` / `doctor-api:8000`，无跨域。8001/8000 仍发布到宿主机，仅供冒烟脚本和 `/docs` 使用。
 
+### 单域名路径访问
+
+`web` 额外在容器内监听 8080，Compose 默认仅发布到宿主机 `127.0.0.1:18081`：
+
+| 用途 | 公网路径 |
+|---|---|
+| 患者端 | `https://apixu.top/patient/` |
+| 医生端 | `https://apixu.top/doctor/` |
+| 患者 API | `https://apixu.top/patient-api/` |
+| 医生 API | `https://apixu.top/doctor-api/` |
+
+在宿主机现有的 HTTPS `server` 块中加入以下转发；不修改根路径，避免覆盖同域名上的其他站点：
+
+```nginx
+location ~ ^/(patient|doctor|patient-api|doctor-api)(/|$) {
+    proxy_pass http://127.0.0.1:18081;
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_buffering off;
+    proxy_read_timeout 300s;
+}
+```
+
+若 HTTP 站点当前有整站跳转，还需在通用 `return` 之前为这四个前缀增加：
+
+```nginx
+location ~ ^/(patient|doctor|patient-api|doctor-api)(/|$) {
+    return 308 https://apixu.top$request_uri;
+}
+```
+
 ## 4. 服务组成
 | 服务 | 镜像来源 | 说明 |
 |---|---|---|
@@ -71,6 +105,7 @@ cd medical-deploy
 | `GUARDRAILS_LLM` | 不设 | 护栏 LLM 二次判定（包 0.2.0+；不设且有 `LLM_API_KEY` 时开启）；冒烟/回归设 `0` 保证结果稳定 |
 | `GUARDRAILS_SRC` | `../medical-guardrails` | 护栏包构建上下文目录（缺失时 deploy.sh 自动换成 `guardrails-missing/`） |
 | `CORS_ORIGIN_REGEX` | 空 | **可选**。空 = 仅 localhost/127.0.0.1；只有浏览器绕过 web 直连 8001/8000 时才需要 |
+| `DOMAIN_GATEWAY_PORT` | `18081` | 单域名路径网关；仅绑定宿主机回环地址，供 HTTPS Nginx 转发 |
 | `PATIENT_API_PORT` / `DOCTOR_API_PORT` / `PATIENT_UI_PORT` / `DOCTOR_UI_PORT` | 8001/8000/8765/36967 | 宿主机端口 |
 
 密钥只经 `.env` → compose 插值 → API 容器运行时环境变量；不写入镜像，web 容器拿不到，`deploy.sh` 不打印。`.env` 勿提交。`SQLITE_PATH` 在 compose 中固定为 `/data/app.db`。

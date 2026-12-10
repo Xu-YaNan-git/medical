@@ -76,6 +76,8 @@ services:
     image: medical-demo/web:latest
     restart: unless-stopped
     ports:
+      # 单域名路径入口仅绑定回环地址，由宿主机 HTTPS Nginx 反代，不直接暴露公网。
+      - "127.0.0.1:${DOMAIN_GATEWAY_PORT:-18081}:8080"
       - "${PATIENT_UI_PORT:-8765}:8765"
       - "${DOCTOR_UI_PORT:-36967}:36967"
     depends_on:
