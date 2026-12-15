@@ -7,7 +7,7 @@ import logging
 import re
 from typing import Any, Iterator, Optional
 
-from app import ai_mock
+from app import ai_mock, weather
 from app import llm as llm_client
 from app.log_config import configure_app_logging
 
@@ -474,6 +474,17 @@ def consult_turn(session: dict[str, Any], user_content: str) -> dict[str, Any]:
     history = _consult_messages(session, content)
     history_count = len(history)
     flags_ok = _llm_turn_flags(called=True, status="ok", fallback=False)
+
+    # Emergency symptoms retain priority over optional travel/weather information.
+    has_symptom = any(key in content for key in ai_mock._SYMPTOM_KEYS)
+    weather_reply = None if (_has_emergency(content) or has_symptom) else weather.consult_weather(session, content)
+    if weather_reply is not None:
+        extractor_called = bool(session.get("facts", {}).pop("weather_llm_called", False))
+        return {
+            "reply": weather_reply, "status": "active", "triage": None,
+            "disclaimer": DISCLAIMER, "source": "weather", "error": None,
+            **_llm_turn_flags(called=extractor_called, status="ok" if extractor_called else "skipped", fallback=False),
+        }
 
     if not llm_client.is_configured():
         mock = ai_mock.consult_reply(session, content)
